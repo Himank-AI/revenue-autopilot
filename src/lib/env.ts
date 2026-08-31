@@ -30,7 +30,20 @@ function readEnv(): AppEnv {
     throw new Error(`Invalid environment: ${issues}`);
   }
 
-  return parsed.data;
+  const env = parsed.data;
+  if (env.NODE_ENV === "production" && env.DATABASE_URL && isLocalDatabaseUrl(env.DATABASE_URL)) {
+    return { ...env, DATABASE_URL: undefined };
+  }
+  return env;
+}
+
+function isLocalDatabaseUrl(url: string) {
+  try {
+    const host = new URL(url).hostname;
+    return host === "localhost" || host === "127.0.0.1";
+  } catch {
+    return url.includes("localhost") || url.includes("127.0.0.1");
+  }
 }
 
 const env = readEnv();

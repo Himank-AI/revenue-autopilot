@@ -1,0 +1,6 @@
+.env
+.env*.local
+.pgdata
+.pglite
+node_modules
+.next

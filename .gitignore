@@ -1,0 +1,37 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# next
+/.next/
+/out/
+/build
+
+# env & secrets — never commit
+.env
+.env*.local
+!.env.example
+
+# prisma / local db
+/prisma/*.db
+/prisma/*.db-journal
+/.pgdata
+/.pglite
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# debug / os
+npm-debug.log*
+.DS_Store
+*.pem
+
+# vercel
+.vercel

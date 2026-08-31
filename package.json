@@ -1,0 +1,54 @@
+{
+  "name": "revenue-autopilot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI-powered revenue recovery — Digital Revenue Twin + Autonomous AI Agent",
+  "scripts": {
+    "dev": "next dev --turbopack",
+    "build": "prisma generate && next build",
+    "start": "next start",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "postinstall": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:push": "prisma db push",
+    "db:seed": "prisma db seed",
+    "db:reset": "prisma migrate reset --force",
+    "db:verify": "tsx scripts/verify-data-layer.ts",
+    "verify:twin": "tsx scripts/verify-twin-and-engine.ts",
+    "verify:agent": "tsx scripts/verify-simulation-and-agent.ts",
+    "verify:razorpay": "tsx scripts/verify-razorpay.ts",
+    "db:up": "tsx scripts/start-embedded-postgres.ts"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.14.0",
+    "@radix-ui/react-slot": "^1.2.3",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.511.0",
+    "next": "^15.5.2",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "recharts": "^2.15.3",
+    "server-only": "^0.0.1",
+    "tailwind-merge": "^3.3.1",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3.3.1",
+    "@tailwindcss/postcss": "^4.1.12",
+    "@types/node": "^22.18.0",
+    "@types/react": "^19.1.12",
+    "@types/react-dom": "^19.1.9",
+    "embedded-postgres": "^18.4.0-beta.17",
+    "eslint": "^9.34.0",
+    "eslint-config-next": "^15.5.2",
+    "prisma": "^6.14.0",
+    "tailwindcss": "^4.1.12",
+    "tsx": "^4.23.13",
+    "typescript": "^5.9.2"
+  }
+}

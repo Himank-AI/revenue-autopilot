@@ -1,0 +1,347 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── Enums ────────────────────────────────────────────────────────────────────
+
+enum AutopilotStatus {
+  OFF
+  ANALYSIS
+  APPROVAL
+  FULL
+}
+
+enum TransactionStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  ABANDONED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  UPI
+  CARD
+  NETBANKING
+  WALLET
+}
+
+enum FailureReason {
+  INSUFFICIENT_FUNDS
+  BANK_DECLINE
+  NETWORK_FAILURE
+  GATEWAY_TIMEOUT
+  CARD_EXPIRED
+  AUTHENTICATION_FAILURE
+  UPI_FAILURE
+  CHECKOUT_ABANDONED
+  SUBSCRIPTION_FAILURE
+}
+
+enum RecoveryAction {
+  SMART_RETRY
+  PAYMENT_LINK
+  PAYMENT_REMINDER
+  ALTERNATE_PAYMENT_METHOD
+  ESCALATE
+  NO_ACTION
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum RecoveryOpportunityStatus {
+  OPEN
+  IN_PROGRESS
+  RECOVERED
+  CLOSED
+  EXHAUSTED
+}
+
+enum AIActionStatus {
+  PENDING
+  EXECUTED
+  SUCCEEDED
+  FAILED
+  SKIPPED
+}
+
+enum AgentEventType {
+  DETECTED
+  PREDICTED
+  SIMULATED
+  DECIDED
+  ACTED
+  MEASURED
+  LEARNED
+  RETRY_ATTEMPTED
+  PAYMENT_LINK_CREATED
+  RECOVERY_SUCCEEDED
+  RECOVERY_FAILED
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  PAUSED
+  CANCELLED
+  EXPIRED
+}
+
+enum CheckoutEventType {
+  CHECKOUT_STARTED
+  PAYMENT_STARTED
+  PAYMENT_FAILED
+  CHECKOUT_ABANDONED
+  PAYMENT_SUCCESS
+}
+
+// ── Core ─────────────────────────────────────────────────────────────────────
+
+model Merchant {
+  id              String          @id
+  name            String
+  businessType    String
+  currency        String          @default("INR")
+  autopilotStatus AutopilotStatus @default(APPROVAL)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  customers      Customer[]
+  transactions   Transaction[]
+  checkoutEvents CheckoutEvent[]
+  subscriptions  Subscription[]
+  opportunities  RecoveryOpportunity[]
+  rules          RecoveryRule[]
+  events         AgentEvent[]
+
+  @@index([autopilotStatus])
+}
+
+model Customer {
+  id                     String        @id
+  merchantId             String
+  merchant               Merchant      @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  name                   String
+  email                  String
+  phone                  String
+  lifetimeValuePaise     Int           @default(0)
+  transactionCount       Int           @default(0)
+  successfulPayments     Int           @default(0)
+  failedPayments         Int           @default(0)
+  preferredPaymentMethod PaymentMethod
+  riskLevel              RiskLevel     @default(LOW)
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+
+  transactions   Transaction[]
+  checkoutEvents CheckoutEvent[]
+  subscriptions  Subscription[]
+
+  @@index([merchantId])
+  @@index([merchantId, riskLevel])
+  @@index([email])
+}
+
+model Transaction {
+  id                            String             @id
+  merchantId                    String
+  merchant                      Merchant           @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  customerId                    String
+  customer                      Customer           @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  orderId                       String
+  paymentId                     String
+  amountPaise                   Int
+  currency                      String             @default("INR")
+  status                        TransactionStatus
+  paymentMethod                 PaymentMethod
+  failureReason                 FailureReason?
+  createdAt                     DateTime           @default(now())
+  updatedAt                     DateTime           @updatedAt
+
+  recoveryScore                 Int                @default(0)
+  recoveryProbability           Float              @default(0)
+  estimatedRecoverableAmountPaise Int              @default(0)
+  recommendedAction             RecoveryAction?
+  riskLevel                     RiskLevel          @default(LOW)
+
+  attempts       PaymentAttempt[]
+  opportunity    RecoveryOpportunity?
+  actions        AIAction[]
+  events         AgentEvent[]
+
+  @@unique([merchantId, paymentId])
+  @@index([merchantId, status])
+  @@index([merchantId, createdAt])
+  @@index([customerId])
+  @@index([failureReason])
+}
+
+model PaymentAttempt {
+  id              String            @id @default(cuid())
+  transactionId   String
+  transaction     Transaction       @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  attemptNumber   Int
+  status          TransactionStatus
+  paymentMethod   PaymentMethod
+  failureReason   FailureReason?
+  timestamp       DateTime          @default(now())
+
+  @@unique([transactionId, attemptNumber])
+  @@index([transactionId])
+}
+
+model CheckoutEvent {
+  id                String            @id @default(cuid())
+  merchantId        String
+  merchant          Merchant          @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  customerId        String
+  customer          Customer          @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  sessionId         String
+  eventType         CheckoutEventType
+  productValuePaise Int
+  paymentMethod     PaymentMethod?
+  timestamp         DateTime          @default(now())
+
+  @@index([merchantId, timestamp])
+  @@index([customerId])
+  @@index([sessionId])
+}
+
+model Subscription {
+  id                String             @id
+  merchantId        String
+  merchant          Merchant           @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  customerId        String
+  customer          Customer           @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  amountPaise       Int
+  status            SubscriptionStatus @default(ACTIVE)
+  nextBillingDate   DateTime
+  failureCount      Int                @default(0)
+  lastPaymentStatus TransactionStatus  @default(SUCCESS)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  @@index([merchantId, status])
+  @@index([customerId])
+}
+
+model RecoveryOpportunity {
+  id                     String                     @id @default(cuid())
+  merchantId             String
+  merchant               Merchant                   @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  transactionId          String                     @unique
+  transaction            Transaction                @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  recoveryScore          Int
+  recoveryProbability    Float
+  estimatedRecoveryPaise Int
+  priority               Int
+  recommendedAction      RecoveryAction
+  reasoning              String
+  status                 RecoveryOpportunityStatus  @default(OPEN)
+  createdAt              DateTime                   @default(now())
+  updatedAt              DateTime                   @updatedAt
+
+  simulations SimulationRun[]
+  decisions   AgentDecision[]
+
+  @@index([merchantId, status])
+  @@index([priority])
+}
+
+model AIAction {
+  id                    String         @id @default(cuid())
+  transactionId         String
+  transaction           Transaction    @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  actionType            RecoveryAction
+  confidence            Float
+  reason                String
+  status                AIActionStatus @default(PENDING)
+  executedAt            DateTime?
+  result                String?
+  attemptedAmountPaise  Int            @default(0)
+  recoveredAmountPaise  Int            @default(0)
+
+  recoveryResult RecoveryResult?
+  events         AgentEvent[]
+
+  @@index([transactionId])
+  @@index([status])
+}
+
+model RecoveryResult {
+  id                    String         @id @default(cuid())
+  actionId              String         @unique
+  action                AIAction       @relation(fields: [actionId], references: [id], onDelete: Cascade)
+  success               Boolean
+  attemptedAmountPaise  Int
+  recoveredAmountPaise  Int            @default(0)
+  failureReason         FailureReason?
+  timestamp             DateTime       @default(now())
+}
+
+model AgentEvent {
+  id            String         @id @default(cuid())
+  merchantId    String
+  merchant      Merchant       @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  type          AgentEventType
+  transactionId String?
+  transaction   Transaction?   @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+  actionId      String?
+  action        AIAction?      @relation(fields: [actionId], references: [id], onDelete: SetNull)
+  message       String
+  metadata      Json?
+  timestamp     DateTime       @default(now())
+
+  @@index([merchantId, timestamp])
+  @@index([transactionId])
+}
+
+model RecoveryRule {
+  id                           String           @id @default(cuid())
+  merchantId                   String
+  merchant                     Merchant         @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  minimumRecoveryProbability   Float            @default(0.35)
+  maximumRetryAttempts         Int              @default(3)
+  maximumTransactionAmount     Int              @default(2500000)
+  requireApprovalAboveAmount   Int              @default(500000)
+  maximumCustomerReminders     Int              @default(2)
+  allowedActions               RecoveryAction[]
+
+  @@index([merchantId])
+}
+
+// Layer 1 placeholders for the future AI engine — not used in Layer 2/3.
+model SimulationRun {
+  id                     String              @id @default(cuid())
+  opportunityId          String
+  opportunity            RecoveryOpportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  action                 RecoveryAction
+  predictedUplift        Float
+  predictedAmountPaise   Int
+  notes                  String?
+  createdAt              DateTime            @default(now())
+}
+
+model AgentDecision {
+  id               String              @id @default(cuid())
+  opportunityId    String
+  opportunity      RecoveryOpportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  stage            String
+  selectedAction   RecoveryAction
+  policyAllowed    Boolean
+  requiresApproval Boolean
+  confidence       Float
+  reasoning        String
+  toolTrace        Json?
+  createdAt        DateTime            @default(now())
+}
